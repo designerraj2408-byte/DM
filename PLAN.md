@@ -1,6 +1,7 @@
 # Comment-to-DM app: the plan
 
-**Status:** waiting for your approval. Nothing has been built, installed or signed up for.
+**Status:** you approved steps 0 and 1. The small Meta test is built. It has not been tried with the real Meta yet. The full app is not started.
+**Hosting:** you chose Vercel and Supabase instead of a Hostinger server. This version of the plan reflects that.
 **Date:** 27 December 2026. Meta's rules, prices and licenses were checked on this date and can change.
 
 ## 1. The short version
@@ -11,8 +12,8 @@ Someone comments a keyword, such as "GUIDE", on your customer's Instagram post o
 |---|---|
 | How you sell it | You host it for all customers first. Separate copies come later. |
 | First customers | Creators and small businesses, one Instagram account each. You were not sure, so this is my assumption. |
-| Server | Hostinger **VPS**, KVM 2 size (8 GB memory). Please check your plan name, see section 7. |
-| Outside companies | Meta (cannot be avoided), Hostinger, an email sender, and a second place for backups. |
+| Hosting | **Vercel** runs the website. **Supabase** holds the database, logins and files. |
+| Outside companies | Meta (cannot be avoided), Vercel, Supabase, an email sender, and a second place for backups. |
 | Biggest risk | Meta must verify your business and approve the app before you can serve customers. |
 | First step | A small test that proves Meta's side works, before building the full app. |
 
@@ -33,7 +34,7 @@ The app will be original work. It uses no code, texts, database design or screen
 
 ### How a file is delivered
 
-The DM contains a **link** to a download page on our server. It does not contain the file itself. Meta's guide for this first DM only shows a text message ([private replies](https://developers.facebook.com/documentation/instagram-platform/private-replies)), so a link is the safe choice. It also lets us count opens and stop a link later.
+The DM contains a **link** to a download page on our website. It does not contain the file itself. Meta's guide for this first DM only shows a text message ([private replies](https://developers.facebook.com/documentation/instagram-platform/private-replies)), so a link is the safe choice. It also lets us count opens and stop a link later.
 
 ### Later
 
@@ -123,29 +124,26 @@ We will know the real answer after step 1. Until then, please don't sell separat
 
 ## 4. Technology and why
 
-Everything below runs on your own server unless marked otherwise.
+Vercel and Supabase are outside companies. You have less server work, but customer data is stored with them.
 
 | Part | Choice | Why |
 |---|---|---|
 | Language | TypeScript on Node.js 24 | One language for the whole app. Supported until April 2028 |
-| Website and dashboard | Next.js, React, Tailwind CSS | Very common, so other developers can help later |
-| Database | PostgreSQL 18 | Reliable, and can enforce the wall between customers |
-| Database access | Drizzle | Light, and keeps a history of database changes |
-| Waiting line for DMs | pg-boss | Uses the same database, so there is no extra service to run |
-| Login | Better Auth | Logins stay in our database. We switch off its usage reporting |
-| File storage | A private folder on the server | Simple. Another storage system is not needed yet |
-| Secure web address (HTTPS) | Caddy | Gets and renews free certificates by itself, from Let's Encrypt (outside, free) |
-| Packaging | Docker | Same setup everywhere, and useful later for separate copies |
-| Backups | restic | Encrypts backups before they leave the server |
-| Sending emails | Nodemailer and an email provider (outside) | Password reset emails from a new home-made mail server often land in spam |
+| Website and dashboard | Next.js and React, on Vercel | Very common, and Vercel is made for it |
+| Database | PostgreSQL, at Supabase | Reliable, and can enforce the wall between customers |
+| Login | Supabase Auth | Comes with the database |
+| File storage | Supabase Storage, private | Comes with the database |
+| Waiting line for DMs | A database table, checked every minute by [Supabase Cron](https://supabase.com/docs/guides/cron) | Vercel does not keep a program running all the time |
+| Secure web address (HTTPS) | Vercel | Included |
+| Sending emails | An email provider (outside) | Needed for password resets |
 
 **How a comment becomes a DM**
 
-1. Meta tells our server about the comment.
+1. Meta tells our website about the comment.
 2. We check Meta's signature, save the event and answer at once.
-3. A background worker looks for a matching keyword.
-4. It joins the line, which respects Meta's hourly limit.
-5. It sends the DM and saves the result.
+3. The app looks for a matching keyword.
+4. The DM joins the line, which respects Meta's hourly limit.
+5. The app sends the DM and saves the result. A check every minute picks up anything left in the line.
 
 Meta may send the same event twice, and [retries for up to 36 hours](https://developers.facebook.com/documentation/instagram-platform/webhooks/setup) if we are offline. So each comment is remembered and can only trigger one DM, and a short outage should not lose comments.
 
@@ -157,8 +155,8 @@ If sending ends in an unclear state, such as a lost connection, the app marks it
 - **Instagram access keys.** Encrypted in the database (AES-256-GCM). The unlocking key is kept outside the database and is not in the same backup. Keys never appear in logs or web pages.
 - **Files.** Stored privately, with random names. Download links are long and unguessable, and the owner can switch them off. Anyone who has a link can open it, so customers must not upload private documents. The app checks the real file type and size.
 - **Logins.** Strongly protected passwords, limits on repeated attempts, and two-step login that is required for your owner account.
-- **Server.** Only web and admin access are open. The database is not reachable from the internet. Security updates are automatic.
-- **Backups.** Every 6 hours, encrypted, kept for 30 days, with a copy **outside Hostinger**. In the worst case, up to 6 hours of data is lost. We practise restoring one every month.
+- **Hosting accounts.** Two-step login on Vercel, Supabase, GitHub and Meta. The database refuses Supabase's public keys, so only our own website can read it. Secret keys live in Vercel's settings, never in GitHub.
+- **Backups.** Supabase's paid plan makes a [daily copy and keeps it for 7 days](https://supabase.com/pricing). In the worst case, up to a day of data is lost. We add our own encrypted weekly copy, including the uploaded files, **outside Supabase**. We practise restoring one every month.
 - **Deletion.** Customers can delete a contact, a file or the whole account. Data leaves the live app promptly, and leaves the backups within 30 days. A restored backup re-applies earlier deletions. We also support Meta's [deletion request](https://developers.facebook.com/documentation/development/create-an-app/app-dashboard/data-deletion-callback).
 - **Keeping less.** Comments that match no keyword are deleted after 7 days. Inbox messages are deleted after 12 months unless the customer chooses less.
 - **If something goes wrong.** A written plan for shutting off access and informing customers. Meta's terms (section 6) also require telling Meta.
@@ -172,52 +170,44 @@ All main parts allow commercial use and sale. For most, you must keep their lice
 | Part | License | Can you sell with it? |
 |---|---|---|
 | [Node.js](https://github.com/nodejs/node/blob/main/LICENSE) | MIT, with notes for bundled parts | Yes |
-| [Next.js](https://www.npmjs.com/package/next), [React](https://www.npmjs.com/package/react), [Tailwind CSS](https://www.npmjs.com/package/tailwindcss) | MIT | Yes |
+| [Next.js](https://www.npmjs.com/package/next), [React](https://www.npmjs.com/package/react) | MIT | Yes |
+| [supabase-js](https://www.npmjs.com/package/@supabase/supabase-js) | MIT | Yes |
 | [TypeScript](https://www.npmjs.com/package/typescript) | Apache 2.0 | Yes |
 | [PostgreSQL](https://www.postgresql.org/about/licence/) | PostgreSQL License | Yes |
-| [Drizzle ORM](https://www.npmjs.com/package/drizzle-orm) / [Drizzle Kit](https://www.npmjs.com/package/drizzle-kit) | Apache 2.0 / MIT | Yes |
-| [pg-boss](https://www.npmjs.com/package/pg-boss), [pg](https://www.npmjs.com/package/pg), [Zod](https://www.npmjs.com/package/zod) (input checks) | MIT | Yes |
-| [Better Auth](https://www.npmjs.com/package/better-auth) | MIT | Yes |
-| [Nodemailer](https://www.npmjs.com/package/nodemailer) | MIT-0 | Yes |
-| [Lucide](https://www.npmjs.com/package/lucide-react) (icons) | ISC | Yes |
-| [Caddy](https://github.com/caddyserver/caddy) | Apache 2.0 | Yes |
-| [Docker Engine](https://github.com/moby/moby), [Docker Compose](https://github.com/docker/compose) | Apache 2.0 | Yes |
-| [restic](https://github.com/restic/restic) | BSD 2-Clause | Yes |
-| [Vitest](https://www.npmjs.com/package/vitest), [Playwright](https://www.npmjs.com/package/@playwright/test) (testing only) | MIT, Apache 2.0 | Yes, and not shipped |
+| [postgres](https://www.npmjs.com/package/postgres) (setup only) | Unlicense | Yes |
+| [Playwright](https://www.npmjs.com/package/@playwright/test) (later, testing only) | Apache 2.0 | Yes, and not shipped |
 
-**One thing to leave out:** Next.js can add an optional image tool called `sharp`. It contains [a library under LGPL](https://www.npmjs.com/package/@img/sharp-libvips-linux-x64). That can be sold too, but it has extra duties when you give copies to buyers. We don't need it.
+**One thing to leave out:** Next.js can add an optional image tool called `sharp`. It contains [a library under LGPL](https://www.npmjs.com/package/@img/sharp-libvips-linux-x64). That can be sold too, but it has extra duties when you give copies to buyers. We don't use it, and it must be removed before you ever sell separate copies.
 
-These main parts bring in many smaller ones that I have not checked one by one. An automatic license check will run on every build and stop it if an unapproved license appears.
+These main parts bring in many smaller ones that I have not checked one by one. Step 9 adds an automatic license check that stops a build if an unapproved license appears.
 
-## 7. Server and running costs
+## 7. Hosting and running costs
 
-### Please check your Hostinger plan
+| Stage | Vercel | Supabase |
+|---|---|---|
+| The small Meta test | Free plan | Free plan |
+| Real customers | [Pro, $20 a month](https://vercel.com/pricing) | [Pro, from $25 a month](https://supabase.com/pricing) |
 
-You wrote "VPS premium or pro". Hostinger's current VPS plans are called **KVM 1, 2, 4 and 8**. A plan called "Premium" may be ordinary website hosting. That kind has [no full server access](https://www.hostinger.com/tutorials/shared-hosting-vs-vps-hosting/), and Hostinger says [PostgreSQL needs a VPS](https://www.hostinger.com/support/which-databases-and-data-tools-are-supported-at-hostinger/).
+**Why the free plans stop at the test**
 
-In your Hostinger account, look for a **VPS** section showing KVM and a memory size. If it isn't there, that plan cannot run this app.
+- Vercel's free plan is only for [personal or non-commercial use](https://vercel.com/legal/terms).
+- Supabase's free projects are [paused after 1 week without activity](https://supabase.com/pricing). A paused project misses comments.
 
-| Plan | Memory / storage | [Price now](https://www.hostinger.com/vps-hosting) | Renews at | Use |
-|---|---|---|---|---|
-| KVM 1 | 4 GB / 50 GB | $6.49 a month | $11.99 | Enough for testing |
-| **KVM 2** | 8 GB / 100 GB | $8.99 a month | $14.99 | **Recommended for launch** |
-| KVM 4 | 16 GB / 200 GB | $12.99 a month | $28.99 | When you grow |
-
-These prices need 24 months paid at once. For KVM 2 that is **$215.76**. Choose Ubuntu 24.04 or 26.04, and a location near your customers.
-
-### Expected monthly cost at the start
+### Expected monthly cost with customers
 
 | Item | Cost |
 |---|---|
-| KVM 2 server | $9, later $15 |
-| Backups outside Hostinger | Under $1 for 100 GB, for example [Backblaze at $6.95 per 1,000 GB](https://www.backblaze.com/cloud-storage/pricing). Free on your own computer |
+| Vercel Pro | $20 |
+| Supabase Pro | $25 |
 | Web address (domain) | About $1 to $2 (my estimate) |
 | Email sending | $0 to $10 (my estimate) |
-| **Total** | **About $10 to $28 a month** |
+| **Total** | **About $46 to $57 a month** |
+
+This is more than the $10 to $28 I estimated for your own server. Heavy use costs extra, so we set spending limits on both.
+
+**Location:** your Supabase project is in the eastern United States. Decide on the location before real customers join, because moving later means moving all the data.
 
 I found no Meta fee for these messages in the pages I read. A lawyer, business registration and payment fees are extra.
-
-**When to upgrade:** when memory or storage stays above 70%, or DMs wait in line for reasons other than Meta's limit.
 
 ## 8. Main risks
 
@@ -228,7 +218,7 @@ I found no Meta fee for these messages in the pages I read. A lawyer, business r
 | Meta changes its rules or switches the app off | Keep Meta code in one place, watch Meta's change list, promise no guaranteed service |
 | One customer spams and harms everyone | Limits per customer, a pause button, clear terms |
 | Connecting is too hard for creators | Test with real people early, clear pictures, backup login method |
-| The single server fails | Outside backups, practised restores, an alert when the site is down |
+| Vercel or Supabase fails, or changes its prices | Outside backups, practised restores, an alert when the site is down, spending limits |
 | Data leak | Section 5, plus a security check before launch |
 | Name or logo trouble | Avoid "Instagram", "Insta" or "IG" in the name, and check trademarks |
 | Strong competition | Sell on simplicity, price, local language and support |
@@ -239,9 +229,9 @@ Each step must pass its check before the next one starts.
 
 | # | Step | It works when |
 |---|---|---|
-| 0 | **Decide and prepare.** Answer section 10, check the server, start Business Verification | You have a real VPS, a domain and the right documents |
+| 0 | **Decide and prepare.** Answer section 10, connect Vercel and Supabase, start Business Verification | Both are connected, and you have the right documents |
 | 1 | **Prove Meta works.** Tiny test with your own account and a tester | A tester's comment produces one real DM. We also know which login to use, the exact permissions, and whether comment notifications arrive before approval |
-| 2 | **Base app.** Server setup, database, login, workspaces, backups | Two test customers cannot see each other's data, and a backup restores correctly |
+| 2 | **Base app.** Database, login, workspaces, backups | Two test customers cannot see each other's data, and a backup restores correctly |
 | 3 | **Connect Instagram** | An account connects, disconnects and reconnects, and its key is unreadable in the database |
 | 4 | **Files and automations** | A keyword is saved, a file downloads from its link, and a wrong file type is refused |
 | 5 | **Comment to DM engine** | A repeated event sends one DM, 1,000 pretend comments stay under Meta's limit, and a restart loses nothing |
@@ -256,7 +246,7 @@ Each step must pass its check before the next one starts.
 **Notes on step 1**
 
 - It needs very little code, and it is the point to stop if Meta says no.
-- Meta says comment notifications need Advanced Access, but the review needs a recording of a working app. If notifications don't arrive during testing, the test version will ask Meta for new comments every minute instead. Meta offers [a way to read comments](https://developers.facebook.com/documentation/instagram-platform/comment-moderation) for accounts you own.
+- Meta says comment notifications need Advanced Access, but the review needs a recording of a working app. If notifications don't arrive during testing, the test page has a button that asks Meta for new comments instead. Meta offers [a way to read comments](https://developers.facebook.com/documentation/instagram-platform/comment-moderation) for accounts you own.
 
 Steps 2 to 9 can continue while Meta checks your business.
 
@@ -265,23 +255,22 @@ Steps 2 to 9 can continue while Meta checks your business.
 **Needed before step 1**
 
 1. **Do you have a registered business with documents?** This matters most, because Meta requires verification.
-2. **Is your Hostinger plan really a VPS?** What memory size does it show?
-3. **Do you have a public Instagram business or creator account for testing,** and a second account that can comment?
+2. **Do you have a public Instagram business or creator account for testing,** and a second account that can comment?
 
 **Needed before launch**
 
-4. The app's name and domain.
-5. The first customer group. My suggestion is creators who share PDFs or links.
-6. Prices, and whether there is a free trial.
-7. How customers pay at the start.
-8. The countries you sell to. This decides privacy rules, languages and server location.
-9. Where the second backup lives: your own computer, or a storage company.
-10. The email provider.
+3. The app's name and domain.
+4. The first customer group. My suggestion is creators who share PDFs or links.
+5. Prices, and whether there is a free trial.
+6. How customers pay at the start.
+7. The countries you sell to. This decides privacy rules, languages and where the data is stored.
+8. Where the second backup lives: your own computer, or a storage company.
+9. The email provider.
 
 **Can wait**
 
-11. Whether separate copies are worth selling, once step 1 shows what Meta asks of each buyer.
+10. Whether separate copies are worth selling. Each buyer would also need their own Vercel and Supabase accounts, or a version made for their own server.
 
 ## 11. Your approval
 
-Approving this plan means I may start with **steps 0 and 1 only**: help you check the server and business papers, then write the small Meta test. You create the Meta accounts and type in all passwords yourself. I will come back with the result before building the full app.
+You approved **steps 0 and 1 only**: prepare, then try the small Meta test. You create the Meta accounts and type in all passwords yourself. I will come back with the result before building the full app.
